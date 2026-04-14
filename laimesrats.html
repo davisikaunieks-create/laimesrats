@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="lv" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Laimes Rats</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&amp;family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+  <style>
+  html, body { height: 100%; margin: 0; }
+  .wheel-wrapper { position: relative; width: min(420px, 85vw); height: min(420px, 85vw); }
+  canvas { width: 100%; height: 100%; }
+  .pointer-arrow {
+    position: absolute; top: -18px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 18px solid transparent; border-right: 18px solid transparent;
+    border-top: 36px solid #1e1e2e;
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4));
+    z-index: 10;
+  }
+  @keyframes popIn { 0%{transform:scale(0) translateY(20px);opacity:0} 100%{transform:scale(1) translateY(0);opacity:1} }
+  .pop-in { animation: popIn 0.5s cubic-bezier(0.34,1.56,0.64,1) forwards; }
+  @keyframes shimmer { 0%{background-position:-200% 0} 100%{background-position:200% 0} }
+  .shimmer-btn {
+    background: linear-gradient(110deg, #f59e0b 0%, #fbbf24 40%, #fde68a 50%, #fbbf24 60%, #f59e0b 100%);
+    background-size: 200% 100%;
+  }
+  .shimmer-btn:hover { animation: shimmer 1.5s linear infinite; }
+  .result-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+    display: flex; align-items: center; justify-content: center; z-index: 50;
+  }
+  .result-card {
+    background: linear-gradient(135deg, #1e1e2e, #2a2a4a);
+    border: 3px solid #f59e0b; border-radius: 1.5rem; padding: 2.5rem;
+    text-align: center; max-width: 360px; width: 90%;
+  }
+</style>
+  <style>body { box-sizing: border-box; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full" style="background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 40%, #16213e 100%); font-family: 'Fredoka', sans-serif;">
+  <div id="app" class="w-full h-full flex flex-col items-center justify-center gap-6 p-4 overflow-auto">
+   <h1 id="title" class="text-2xl md:text-3xl font-bold text-amber-400 text-center pop-in" style="text-shadow: 0 0 20px rgba(245,158,11,0.3);">Kurš ir lielākā pensija?</h1>
+   <div class="wheel-wrapper pop-in" style="animation-delay:0.1s">
+    <div class="pointer-arrow"></div>
+    <canvas id="wheelCanvas"></canvas>
+   </div><button id="spinBtn" onclick="spin()" class="shimmer-btn pop-in text-gray-900 font-bold text-lg px-10 py-3 rounded-full shadow-lg hover:shadow-amber-500/30 transition-shadow active:scale-95" style="animation-delay:0.2s"> 🎰 Griezt! </button>
+  </div>
+  <div id="resultOverlay" class="result-overlay" style="display:none" onclick="closeResult()">
+   <div class="result-card" onclick="event.stopPropagation()">
+    <div class="text-5xl mb-3">
+     🏆
+    </div>
+    <p class="text-amber-400 text-sm uppercase tracking-widest mb-1">Rezultāts</p>
+    <p id="resultName" class="text-white text-3xl font-bold mb-4"></p><button onclick="closeResult()" class="text-gray-400 hover:text-white text-sm underline">Aizvērt</button>
+   </div>
+  </div>
+  <script>
+const segments = [
+  { name: 'Iļja',    color: '#6366f1' },
+  { name: 'Armands', color: '#ef4444' },
+  { name: 'Dita',    color: '#10b981' },
+  { name: 'Vairis',  color: '#8b5cf6' },
+  { name: 'Dāvis',   color: '#3b82f6' },
+  { name: 'Matīss',  color: '#ec4899' },
+  { name: 'Gintars', color: '#f97316' },
+  { name: 'Ervīns',  color: '#14b8a6' }
+];
+
+const rigged = [1, 2, 7]; // Armands, Dita, Ervīns indices
+const segCount = segments.length;
+const arc = (2 * Math.PI) / segCount;
+
+const canvas = document.getElementById('wheelCanvas');
+const ctx = canvas.getContext('2d');
+let currentAngle = 0;
+let spinning = false;
+
+function resize() {
+  const s = canvas.parentElement.clientWidth;
+  canvas.width = s * 2; canvas.height = s * 2;
+  draw();
+}
+
+function draw() {
+  const w = canvas.width, cx = w / 2, r = cx - 10;
+  ctx.clearRect(0, 0, w, w);
+
+  // outer glow
+  ctx.beginPath(); ctx.arc(cx, cx, r + 6, 0, 2 * Math.PI);
+  ctx.strokeStyle = 'rgba(245,158,11,0.25)'; ctx.lineWidth = 8; ctx.stroke();
+
+  for (let i = 0; i < segCount; i++) {
+    const start = currentAngle + i * arc;
+    const end = start + arc;
+
+    ctx.beginPath(); ctx.moveTo(cx, cx);
+    ctx.arc(cx, cx, r, start, end); ctx.closePath();
+    ctx.fillStyle = segments[i].color; ctx.fill();
+    ctx.strokeStyle = '#0f0f1a'; ctx.lineWidth = 3; ctx.stroke();
+
+    // text
+    ctx.save(); ctx.translate(cx, cx); ctx.rotate(start + arc / 2);
+    ctx.fillStyle = '#fff'; ctx.font = `bold ${r * 0.11}px Fredoka, sans-serif`;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 4;
+    ctx.fillText(segments[i].name, r - 18, 0);
+    ctx.restore();
+  }
+
+  // center circle
+  ctx.beginPath(); ctx.arc(cx, cx, r * 0.13, 0, 2 * Math.PI);
+  ctx.fillStyle = '#1e1e2e'; ctx.fill();
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 4; ctx.stroke();
+}
+
+function spin() {
+  if (spinning) return;
+  spinning = true;
+  document.getElementById('spinBtn').disabled = true;
+
+  // pick rigged winner
+  const winIdx = rigged[Math.floor(Math.random() * rigged.length)];
+
+  // The pointer is at top (270° or -π/2). Segment i is at angle currentAngle + i*arc to currentAngle + (i+1)*arc
+  // We want the middle of winIdx segment to land at top (-π/2)
+  const targetMid = winIdx * arc + arc / 2;
+  // angle where top pointer hits: need currentAngle + targetMid ≡ -π/2 (mod 2π)
+  // so finalAngle = -π/2 - targetMid
+  const fullSpins = (5 + Math.floor(Math.random() * 4)) * 2 * Math.PI;
+  const jitter = (Math.random() - 0.5) * arc * 0.6; // stay within segment
+  const targetAngle = -Math.PI / 2 - targetMid + jitter;
+  const totalRotation = fullSpins + (targetAngle - currentAngle) % (2 * Math.PI);
+
+  const startAngle = currentAngle;
+  const endAngle = startAngle + totalRotation;
+  const duration = 4000 + Math.random() * 1500;
+  const startTime = performance.now();
+
+  function ease(t) { return 1 - Math.pow(1 - t, 4); }
+
+  function animate(now) {
+    let t = (now - startTime) / duration;
+    if (t >= 1) t = 1;
+    currentAngle = startAngle + (endAngle - startAngle) * ease(t);
+    draw();
+    if (t < 1) {
+      requestAnimationFrame(animate);
+    } else {
+      spinning = false;
+      document.getElementById('spinBtn').disabled = false;
+      showResult(segments[winIdx].name);
+    }
+  }
+  requestAnimationFrame(animate);
+}
+
+function showResult(name) {
+  document.getElementById('resultName').textContent = name;
+  document.getElementById('resultOverlay').style.display = 'flex';
+}
+
+function closeResult() {
+  document.getElementById('resultOverlay').style.display = 'none';
+}
+
+// Element SDK
+const defaultConfig = {
+  title_text: 'Kurš ir lielākā pensija?',
+  background_color: '#0f0f1a',
+  accent_color: '#f59e0b',
+  text_color: '#ffffff',
+  font_family: 'Fredoka',
+  font_size: 16
+};
+
+function applyConfig(config) {
+  const t = config.title_text || defaultConfig.title_text;
+  document.getElementById('title').textContent = t;
+  const ff = config.font_family || defaultConfig.font_family;
+  document.body.style.fontFamily = `${ff}, sans-serif`;
+  const fs = config.font_size || defaultConfig.font_size;
+  document.getElementById('title').style.fontSize = `${fs * 1.8}px`;
+}
+
+if (window.elementSdk) {
+  window.elementSdk.init({
+    defaultConfig,
+    onConfigChange: async (config) => applyConfig(config),
+    mapToCapabilities: (config) => ({
+      recolorables: [
+        { get: () => config.background_color || defaultConfig.background_color, set: v => { config.background_color = v; window.elementSdk.setConfig({ background_color: v }); } },
+        { get: () => config.accent_color || defaultConfig.accent_color, set: v => { config.accent_color = v; window.elementSdk.setConfig({ accent_color: v }); } },
+        { get: () => config.text_color || defaultConfig.text_color, set: v => { config.text_color = v; window.elementSdk.setConfig({ text_color: v }); } }
+      ],
+      borderables: [],
+      fontEditable: { get: () => config.font_family || defaultConfig.font_family, set: v => { config.font_family = v; window.elementSdk.setConfig({ font_family: v }); } },
+      fontSizeable: { get: () => config.font_size || defaultConfig.font_size, set: v => { config.font_size = v; window.elementSdk.setConfig({ font_size: v }); } }
+    }),
+    mapToEditPanelValues: (config) => new Map([
+      ['title_text', config.title_text || defaultConfig.title_text]
+    ])
+  });
+}
+
+window.addEventListener('resize', resize);
+resize();
+lucide.createIcons();
+</script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9ec58c286197e4cb',t:'MTc3NjE5OTQ1Ni4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
